@@ -10,12 +10,17 @@ export const PERMISSIONS = [
   'hours.manage',
   'sms.broadcast',
   'wallet.manage',
+
   // estates
   'visitor.create',
   'visitor.verify',
   'gate.view',
   'sos.respond',
-  'unit.manage',
+  'unit.manage', // existing permission
+  'units.manage', // manage estate units
+  'dues.view', // view estate dues and invoices
+  'dues.manage',
+
   // shops: catalogue and stock
   'product.view',
   'product.create',
@@ -23,13 +28,16 @@ export const PERMISSIONS = [
   'product.delete',
   'stock.adjust',
   'sale.record',
+
   // shops: orders and delivery
   'order.view',
   'order.manage',
   'delivery.perform',
+
   // money
   'expense.manage',
   'finance.view',
+
   // worship
   'giving.manage',
   'attendance.mark',
@@ -44,6 +52,7 @@ type RoleMap = Partial<Record<R, Permission[]>>;
 
 const ESTATE: RoleMap = {
   CHAIRMAN: ALL,
+
   ADMIN: [
     'members.view',
     'members.manage',
@@ -56,13 +65,27 @@ const ESTATE: RoleMap = {
     'sos.respond',
     'event.manage',
     'unit.manage',
+    'units.manage',
+    'dues.view',
   ],
+  ACCOUNTANT: [
+  'members.view',
+  'dues.manage',
+  'dues.view',
+  'expense.manage',
+  'finance.view',
+],
   SECURITY: ['visitor.verify', 'gate.view', 'sos.respond'],
-  MEMBER: ['visitor.create'],
+
+  MEMBER: [
+    'visitor.create',
+    'dues.view',
+  ],
 };
 
 const SHOP: RoleMap = {
   OWNER: ALL,
+
   MANAGER: [
     'members.view',
     'members.manage',
@@ -77,6 +100,7 @@ const SHOP: RoleMap = {
     'delivery.perform',
     'expense.manage',
   ],
+
   ACCOUNTANT: [
     'product.view',
     'order.view',
@@ -84,6 +108,7 @@ const SHOP: RoleMap = {
     'finance.view',
     'wallet.manage',
   ],
+
   ATTENDANT: [
     'product.view',
     'sale.record',
@@ -91,12 +116,15 @@ const SHOP: RoleMap = {
     'order.manage',
     'delivery.perform',
   ],
+
   RIDER: ['delivery.perform'],
+
   MEMBER: [],
 };
 
 const WORSHIP: RoleMap = {
   SUPER_ADMIN: ALL,
+
   ADMIN: [
     'members.view',
     'members.manage',
@@ -108,11 +136,13 @@ const WORSHIP: RoleMap = {
     'attendance.mark',
     'event.manage',
   ],
+
   MEMBER: [],
 };
 
 const GENERIC: RoleMap = {
   OWNER: ALL,
+
   ADMIN: [
     'members.view',
     'members.manage',
@@ -122,6 +152,7 @@ const GENERIC: RoleMap = {
     'sms.broadcast',
     'event.manage',
   ],
+
   MEMBER: [],
 };
 
@@ -150,8 +181,11 @@ export const TOP_ROLE: Record<OrgType, R> = {
 export const allowedRoles = (type: OrgType): R[] =>
   Object.keys(ORG_PERMISSIONS[type]) as R[];
 
-export const hasPermission = (type: OrgType, role: R, p: Permission): boolean =>
-  ORG_PERMISSIONS[type][role]?.includes(p) ?? false;
+export const hasPermission = (
+  type: OrgType,
+  role: R,
+  p: Permission,
+): boolean => ORG_PERMISSIONS[type][role]?.includes(p) ?? false;
 
 /** Every role of this org type that holds the permission. */
 export const rolesWith = (type: OrgType, p: Permission): R[] =>

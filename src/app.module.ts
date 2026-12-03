@@ -31,6 +31,7 @@ import { EventsModule } from './events/events.module';
 import { MarketplaceModule } from './marketplace/marketplace.module';
 import {NeighborhoodsModule} from './neighborhoods/neighborhoods.module';
 import {ArtisansModule} from './artisan/artisans.module';
+import { EstateDuesModule } from './estates/estatedues.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -73,6 +74,7 @@ import {ArtisansModule} from './artisan/artisans.module';
     NeighborhoodsModule,
     EmailOutboxModule,
     ArtisansModule,
+    EstateDuesModule,
   ],
   providers: [
     {

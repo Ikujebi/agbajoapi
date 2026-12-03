@@ -12,6 +12,7 @@ enum WalletTxType {
   SMS_REFUND
   ADJUSTMENT
 }
+
 enum EmailCampaignStatus {
   PENDING
   SENDING
@@ -19,6 +20,7 @@ enum EmailCampaignStatus {
   PARTIAL
   FAILED
 }
+
 enum SmsCampaignStatus {
   SENDING
   COMPLETED
@@ -112,6 +114,25 @@ enum MembershipStatus {
   SUSPENDED
 }
 
+enum ChargeType {
+  DUES
+  LEVY
+}
+
+enum ChargeFrequency {
+  ONE_OFF
+  MONTHLY
+  QUARTERLY
+  ANNUALLY
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  VOID
+}
+
 enum PassStatus {
   ACTIVE
   COMPLETED
@@ -159,12 +180,14 @@ enum SosStatus {
   RESOLVED
   CANCELLED
 }
+
 enum EmailOutboxStatus {
   PENDING
   PROCESSING
   SENT
   FAILED
 }
+
 enum OtpPurpose {
   PASSWORD_RESET
   VERIFY_PHONE
@@ -402,6 +425,9 @@ model User {
   emailCampaigns            EmailCampaign[]      @relation("CampaignSender")
   ownedUnits                EstateUnit[]         @relation("UnitOwner")
   unitOccupancies           UnitOccupancy[]
+  estateChargesCreated      EstateCharge[]       @relation("ChargeCreator")
+  estateInvoicesBilled      EstateInvoice[]      @relation("InvoiceBilledTo")
+  invoicePaymentsRecorded   InvoicePayment[]     @relation("InvoicePaymentRecorder")
   eventInvitationsCreated   EventInvitation[]    @relation("EventInvitationCreator")
   eventInvitationsCheckedIn EventInvitation[]    @relation("EventInvitationChecker")
   visitorPassesCreated      VisitorPass[]        @relation("PassCreator")
@@ -518,6 +544,8 @@ model Organization {
   acceptingOrders   Boolean                    @default(true)
   hours             OrganizationHours[]
   wallet            Wallet?
+  estateCharges     EstateCharge[]
+  estateInvoices    EstateInvoice[]
 
   @@index([type, name])
   @@index([city, state])
@@ -574,24 +602,24 @@ model Membership {
 }
 
 model EstateUnit {
-  id             String   @id @default(uuid())
+  id             String          @id @default(uuid())
   organizationId String
   unitNumber     String
   building       String?
   unitType       String?
   ownerId        String?
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  owner        User?           @relation("UnitOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  occupancies  UnitOccupancy[]
-  latitude     Decimal?        @db.Decimal(10, 7)
-  longitude    Decimal?        @db.Decimal(10, 7)
-  directions   String? // "Green gate, third house after the water tank"
-  routeGeoJson Json? // optional LineString from the gate to the door
-  passes       VisitorPass[]
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  invoices       EstateInvoice[]
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner          User?           @relation("UnitOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  occupancies    UnitOccupancy[]
+  latitude       Decimal?        @db.Decimal(10, 7)
+  longitude      Decimal?        @db.Decimal(10, 7)
+  directions     String? // "Green gate, third house after the water tank"
+  routeGeoJson   Json? // optional LineString from the gate to the door
+  passes         VisitorPass[]
 
   @@unique([organizationId, unitNumber])
   @@index([ownerId])
@@ -631,7 +659,7 @@ model VisitorPass {
   createdAt      DateTime   @default(now())
   revokedAt      DateTime?
   smsSentAt      DateTime?
-  
+
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   host              User         @relation("PassHost", fields: [hostId], references: [id])
   createdBy         User?        @relation("PassCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -773,26 +801,27 @@ model OrderItem {
 }
 
 model Payment {
-  id             String         @id @default(uuid())
+  id             String          @id @default(uuid())
   organizationId String?
   orderId        String?
   payerId        String?
-  amount         Decimal        @db.Decimal(12, 2)
-  currency       String         @default("NGN")
+  amount         Decimal         @db.Decimal(12, 2)
+  currency       String          @default("NGN")
   method         PaymentMethod
-  purpose        PaymentPurpose @default(ORDER)
-  status         PaymentStatus  @default(PENDING)
+  purpose        PaymentPurpose  @default(ORDER)
+  status         PaymentStatus   @default(PENDING)
   provider       String?
-  providerRef    String?        @unique
-  idempotencyKey String?        @unique
+  providerRef    String?         @unique
+  idempotencyKey String?         @unique
   paidAt         DateTime?
   refundedAt     DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
   metadata       Json?
-  organization   Organization?  @relation(fields: [organizationId], references: [id], onDelete: SetNull)
-  order          Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  payer          User?          @relation("PaymentPayer", fields: [payerId], references: [id], onDelete: SetNull)
+  organization   Organization?   @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  order          Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  payer          User?           @relation("PaymentPayer", fields: [payerId], references: [id], onDelete: SetNull)
+  invoicePayment InvoicePayment?
 
   @@index([organizationId, status, createdAt])
   @@index([orderId])
@@ -1170,32 +1199,33 @@ model Ticket {
 }
 
 model EmailCampaign {
-  id                    String              @id @default(uuid())
-  organizationId        String
-  senderId              String
-  subject               String
-  body                  String
+  id             String @id @default(uuid())
+  organizationId String
+  senderId       String
+  subject        String
+  body           String
 
   // Number of eligible members at the time of the broadcast.
-  recipientCount        Int                 @default(0)
+  recipientCount Int @default(0)
 
   // Number of emails accepted by the email provider.
-  acceptedCount         Int                 @default(0)
+  acceptedCount Int @default(0)
 
   // Number of emails the application failed to submit successfully.
-  failedCount           Int                 @default(0)
+  failedCount Int @default(0)
 
-  status                EmailCampaignStatus @default(PENDING)
-  sentAt                DateTime?
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+  status    EmailCampaignStatus @default(PENDING)
+  sentAt    DateTime?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
 
-  organization          Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  sender                User                @relation("CampaignSender", fields: [senderId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("CampaignSender", fields: [senderId], references: [id])
 
   @@index([organizationId, createdAt])
   @@index([organizationId, status])
 }
+
 model ChurchMember {
   id             String    @id @default(uuid())
   userId         String
@@ -1524,24 +1554,102 @@ model EventMedia {
 
   @@index([eventId, createdAt])
 }
+
 model EmailOutbox {
-  id              String            @id @default(uuid())
-  dedupeKey       String?           @unique
-  recipientEmail  String
-  subject         String
-  templateKey     String
-  payload         Json
-  status          EmailOutboxStatus @default(PENDING)
-  attempts        Int               @default(0)
-  maxAttempts     Int               @default(5)
-  nextAttemptAt   DateTime          @default(now())
-  lockedAt        DateTime?
-  sentAt          DateTime?
-  lastError       String?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  id             String            @id @default(uuid())
+  dedupeKey      String?           @unique
+  recipientEmail String
+  subject        String
+  templateKey    String
+  payload        Json
+  status         EmailOutboxStatus @default(PENDING)
+  attempts       Int               @default(0)
+  maxAttempts    Int               @default(5)
+  nextAttemptAt  DateTime          @default(now())
+  lockedAt       DateTime?
+  sentAt         DateTime?
+  lastError      String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
   @@index([status, nextAttemptAt])
   @@index([status, lockedAt])
   @@index([createdAt])
+}
+
+model EstateCharge {
+  id               String          @id @default(uuid())
+  organizationId   String
+  createdById      String
+  name             String
+  description      String?
+  type             ChargeType      @default(DUES)
+  amount           Decimal         @db.Decimal(12, 2) // per unit
+  currency         String          @default("NGN")
+  frequency        ChargeFrequency @default(MONTHLY)
+  dueDay           Int? // 1-28, for recurring charges
+  dueDate          DateTime? // for one-off levies
+  startsOn         DateTime        @default(now())
+  endsOn           DateTime?
+  unitType         String? // only bill units of this type
+  isActive         Boolean         @default(true)
+  lastBilledPeriod String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User            @relation("ChargeCreator", fields: [createdById], references: [id])
+  invoices     EstateInvoice[]
+
+  @@index([organizationId, isActive])
+}
+
+model EstateInvoice {
+  id             String        @id @default(uuid())
+  organizationId String
+  chargeId       String
+  estateUnitId   String
+  billedToId     String?
+  period         String // "2026-11", "2026-Q4", "2026" or "ONE-OFF"
+  title          String
+  amount         Decimal       @db.Decimal(12, 2)
+  amountPaid     Decimal       @default(0) @db.Decimal(12, 2)
+  currency       String        @default("NGN")
+  dueDate        DateTime
+  status         InvoiceStatus @default(UNPAID)
+  lastRemindedAt DateTime?
+  voidedAt       DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  charge       EstateCharge     @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  estateUnit   EstateUnit       @relation(fields: [estateUnitId], references: [id], onDelete: Cascade)
+  billedTo     User?            @relation("InvoiceBilledTo", fields: [billedToId], references: [id], onDelete: SetNull)
+  payments     InvoicePayment[]
+
+  @@unique([chargeId, estateUnitId, period])
+  @@index([organizationId, status, dueDate])
+  @@index([estateUnitId, status])
+  @@index([billedToId, status])
+}
+
+model InvoicePayment {
+  id           String        @id @default(uuid())
+  invoiceId    String
+  paymentId    String?       @unique
+  recordedById String?
+  amount       Decimal       @db.Decimal(12, 2)
+  method       PaymentMethod
+  reference    String?
+  note         String?
+  paidAt       DateTime      @default(now())
+  createdAt    DateTime      @default(now())
+  receiptNumber String? @unique
+  invoice    EstateInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  payment    Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  recordedBy User?         @relation("InvoicePaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@unique([invoiceId, reference])
+  @@index([invoiceId, paidAt])
 }
