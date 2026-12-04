@@ -1,9 +1,11 @@
+
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
+import { GivingType } from '@prisma/client';
 
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -79,6 +81,44 @@ export interface ReportData {
   }[];
 }
 
+export interface GivingStatementData {
+  organization: OrgHeader;
+
+  memberName: string;
+  memberNumber: string | null;
+
+  year: number;
+  from: Date;
+  to: Date;
+
+  currency: string;
+
+  gifts: {
+    date: Date;
+    type: GivingType;
+    reference: string | null;
+    notes: string | null;
+    amount: string;
+  }[];
+
+  byType: {
+    type: GivingType;
+    count: number;
+    total: string;
+  }[];
+
+  total: string;
+
+  pledges: {
+    title: string;
+    target: string;
+    paid: string;
+    status: string;
+  }[];
+
+  generatedAt: Date;
+}
+
 interface Column {
   header: string;
   width: number;
@@ -116,23 +156,54 @@ const formatDate = (date: Date): string =>
 @Injectable()
 export class PdfService {
   private readonly log = new Logger(PdfService.name);
-  private readonly fonts: { regular: string; bold: string } | null;
+
+  private readonly fonts: {
+    regular: string;
+    semiBold: string;
+    bold: string;
+    italic: string;
+    boldItalic: string;
+  } | null;
 
   constructor(config: ConfigService) {
     const dir =
-      config.get<string>('PDF_FONT_DIR') ?? join(process.cwd(), 'assets', 'fonts');
+      config.get<string>('PDF_FONT_DIR') ??
+      join(process.cwd(), 'assets', 'fonts');
 
     const regular = join(dir, 'NotoSans-Regular.ttf');
+    const semiBold = join(dir, 'NotoSans-SemiBold.ttf');
     const bold = join(dir, 'NotoSans-Bold.ttf');
+    const italic = join(dir, 'NotoSans-Italic.ttf');
+    const boldItalic = join(dir, 'NotoSans-BoldItalic.ttf');
 
-    if (existsSync(regular) && existsSync(bold)) {
-      this.fonts = { regular, bold };
+    const requiredFonts = [
+      regular,
+      semiBold,
+      bold,
+      italic,
+      boldItalic,
+    ];
+
+    if (requiredFonts.every((font) => existsSync(font))) {
+      this.fonts = {
+        regular,
+        semiBold,
+        bold,
+        italic,
+        boldItalic,
+      };
     } else {
       this.fonts = null;
+
+      const missing = requiredFonts
+        .filter((font) => !existsSync(font))
+        .map((font) => font.split(/[\\/]/).pop())
+        .join(', ');
+
       this.log.warn(
-        `PDF fonts not found in ${dir}. Documents will fall back to a basic font: ` +
-          `accents are removed and the naira sign prints as "NGN". ` +
-          `Add NotoSans-Regular.ttf and NotoSans-Bold.ttf there for full character support.`,
+        `Some PDF fonts were not found in ${dir}: ${missing}. ` +
+          `Documents will fall back to Helvetica. ` +
+          `Make sure all five Noto Sans font files are available.`,
       );
     }
   }
@@ -149,7 +220,10 @@ export class PdfService {
 
     if (this.fonts) {
       doc.registerFont('Body', this.fonts.regular);
+      doc.registerFont('SemiBold', this.fonts.semiBold);
       doc.registerFont('Bold', this.fonts.bold);
+      doc.registerFont('Italic', this.fonts.italic);
+      doc.registerFont('BoldItalic', this.fonts.boldItalic);
     }
 
     return doc;
@@ -169,8 +243,20 @@ export class PdfService {
     doc.font(this.fonts ? 'Body' : 'Helvetica');
   }
 
+  private semiBold(doc: Doc) {
+    doc.font(this.fonts ? 'SemiBold' : 'Helvetica-Bold');
+  }
+
   private bold(doc: Doc) {
     doc.font(this.fonts ? 'Bold' : 'Helvetica-Bold');
+  }
+
+  private italic(doc: Doc) {
+    doc.font(this.fonts ? 'Italic' : 'Helvetica-Oblique');
+  }
+
+  private boldItalic(doc: Doc) {
+    doc.font(this.fonts ? 'BoldItalic' : 'Helvetica-BoldOblique');
   }
 
   /** Without an embedded font, characters the basic font cannot draw are simplified. */
@@ -233,7 +319,7 @@ export class PdfService {
     for (const [label, value] of rows) {
       const y = doc.y;
 
-      this.bold(doc);
+      this.semiBold(doc);
       doc.fontSize(9).fillColor(COLOR.muted).text(this.t(label), left, y, { width: 120 });
 
       this.body(doc);
@@ -254,7 +340,7 @@ export class PdfService {
 
     const drawRow = (cells: string[], header: boolean) => {
       doc.fontSize(9);
-      header ? this.bold(doc) : this.body(doc);
+      header ? this.semiBold(doc) : this.body(doc);
 
       const heights = cells.map((cell, i) =>
         doc.heightOfString(this.t(cell), { width: columns[i].width - 8 }),
@@ -268,7 +354,7 @@ export class PdfService {
         if (!header) drawRow(columns.map((column) => column.header), true);
 
         doc.fontSize(9);
-        header ? this.bold(doc) : this.body(doc);
+        header ? this.semiBold(doc) : this.body(doc);
       }
 
       if (header) {
@@ -529,6 +615,115 @@ export class PdfService {
     );
 
     this.footers(doc, data.asAt);
+    doc.end();
+
+    return done;
+  }
+    async givingStatement(data: GivingStatementData): Promise<Buffer> {
+    const doc = this.create(`Giving statement ${data.year}`);
+    const done = this.collect(doc);
+
+    this.letterhead(doc, data.organization, 'GIVING STATEMENT');
+
+    this.keyValues(doc, [
+      ['Member name', data.memberName],
+      ['Member number', data.memberNumber ?? '-'],
+      ['Statement year', String(data.year)],
+      [
+        'Period',
+        `${formatDate(data.from)} to ${formatDate(data.to)}`,
+      ],
+      ['Total giving', this.money(data.total, data.currency)],
+    ]);
+
+    this.bold(doc);
+    doc
+      .fontSize(11)
+      .fillColor(COLOR.text)
+      .text('Giving summary by type', doc.page.margins.left, doc.y + 6);
+
+    doc.moveDown(0.4);
+
+    this.table(
+      doc,
+      [
+        { header: 'Giving type', width: 250 },
+        { header: 'Number', width: 90, align: 'right' },
+        { header: 'Total', width: 140, align: 'right' },
+      ],
+      data.byType.map((item) => [
+        item.type.replace(/_/g, ' '),
+        String(item.count),
+        this.money(item.total, data.currency),
+      ]),
+    );
+
+    this.bold(doc);
+    doc
+      .fontSize(11)
+      .fillColor(COLOR.text)
+      .text('Giving history', doc.page.margins.left, doc.y + 6);
+
+    doc.moveDown(0.4);
+
+    this.table(
+      doc,
+      [
+        { header: 'Date', width: 75 },
+        { header: 'Type', width: 100 },
+        { header: 'Reference', width: 125 },
+        { header: 'Amount', width: 180, align: 'right' },
+      ],
+      data.gifts.map((gift) => [
+        formatDate(gift.date),
+        gift.type.replace(/_/g, ' '),
+        gift.reference ?? '-',
+        this.money(gift.amount, data.currency),
+      ]),
+    );
+
+    this.bold(doc);
+    doc
+      .fontSize(11)
+      .fillColor(COLOR.text)
+      .text('Pledge summary', doc.page.margins.left, doc.y + 6);
+
+    doc.moveDown(0.4);
+
+    this.table(
+      doc,
+      [
+        { header: 'Pledge', width: 165 },
+        { header: 'Target', width: 90, align: 'right' },
+        { header: 'Paid', width: 90, align: 'right' },
+        { header: 'Status', width: 135 },
+      ],
+      data.pledges.map((pledge) => [
+        pledge.title,
+        this.money(pledge.target, data.currency),
+        this.money(pledge.paid, data.currency),
+        pledge.status.replace(/_/g, ' ').toLowerCase(),
+      ]),
+    );
+
+    this.body(doc);
+    doc
+      .fontSize(8)
+      .fillColor(COLOR.muted)
+      .text(
+        'This statement is provided for personal record-keeping. ' +
+          'Please contact the church administration if you notice any discrepancy.',
+        doc.page.margins.left,
+        doc.y + 4,
+        {
+          width:
+            doc.page.width -
+            doc.page.margins.left -
+            doc.page.margins.right,
+        },
+      );
+
+    this.footers(doc, data.generatedAt);
     doc.end();
 
     return done;
