@@ -9,5 +9,6 @@ import { MarketplaceController } from './marketplace.controller';
   imports: [CloudinaryModule],
   controllers: [MarketplaceController],
   providers: [CategoriesService, ListingsService, ListingImagesService],
+  exports: [ListingsService],
 })
 export class MarketplaceModule {}
