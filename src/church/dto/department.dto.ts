@@ -12,7 +12,7 @@ export class CreateDepartmentDto {
   @IsString()
   @MinLength(2)
   @MaxLength(80)
-  name: string;
+  name!: string;
 
   @IsOptional()
   @IsString()
@@ -58,7 +58,7 @@ export class DepartmentQueryDto {
 
 export class AddDepartmentMemberDto {
   @IsUUID()
-  userId: string;
+  userId!: string;
 
   /** For example "Choir director" or "Usher". */
   @IsOptional()
@@ -70,17 +70,17 @@ export class AddDepartmentMemberDto {
 export class SetDepartmentRoleDto {
   @IsString()
   @MaxLength(60)
-  role: string;
+  role!: string;
 }
 
 export class AnnounceDto {
   @IsString()
   @MinLength(2)
   @MaxLength(100)
-  title: string;
+  title!: string;
 
   @IsString()
   @MinLength(2)
   @MaxLength(1000)
-  message: string;
+  message!: string;
 }
