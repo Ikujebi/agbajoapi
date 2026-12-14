@@ -1,3 +1,4 @@
+
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
@@ -19,7 +20,7 @@ export class CreateDepartmentDto {
   @MaxLength(500)
   description?: string;
 
-  /** Display name of the person who leads it, for example "Sis. Ada". */
+  /** Display name of the person who leads it. */
   @IsOptional()
   @IsString()
   @MaxLength(100)
@@ -49,7 +50,6 @@ export class UpdateDepartmentDto {
 }
 
 export class DepartmentQueryDto {
-  /** Admins can include departments that have been switched off. */
   @IsOptional()
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
@@ -60,7 +60,6 @@ export class AddDepartmentMemberDto {
   @IsUUID()
   userId!: string;
 
-  /** For example "Choir director" or "Usher". */
   @IsOptional()
   @IsString()
   @MaxLength(60)
@@ -74,6 +73,38 @@ export class SetDepartmentRoleDto {
 }
 
 export class AnnounceDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  title!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(1000)
+  message!: string;
+}
+
+// ---------- additional DTOs ----------
+
+export class JoinDepartmentDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  role?: string;
+}
+
+export class UpdateDepartmentMemberDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  role?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class CreateDepartmentAnnouncementDto {
   @IsString()
   @MinLength(2)
   @MaxLength(100)
