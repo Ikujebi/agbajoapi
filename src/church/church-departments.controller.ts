@@ -61,6 +61,14 @@ export class ChurchDepartmentsController {
     );
   }
 
+    @Get('departments/:id')
+  getOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.departments.getOne(user, id);
+  }
+
   @Get('organizations/:orgId/departments/mine')
   mine(
     @CurrentUser() user: AuthUser,
@@ -99,6 +107,14 @@ export class ChurchDepartmentsController {
     return this.departments.members(user, id);
   }
 
+    @Delete('departments/:id/membership')
+  leave(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.departments.leave(user, id);
+  }
+  
   /**
    * An administrator adds an approved organization member.
    */

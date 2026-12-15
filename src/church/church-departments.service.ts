@@ -160,6 +160,48 @@ export class ChurchDepartmentsService {
     }));
   }
 
+  
+    /** Get one department with the current user's membership details. */
+  async getOne(user: AuthUser, id: string) {
+    const department = await this.load(id);
+
+    const canManage = await this.permissions.can(
+      user,
+      department.organizationId,
+      'members.manage',
+    );
+
+    if (!canManage) {
+      await this.access.assertMember(user, department.organizationId);
+
+      // Ordinary members cannot view inactive departments.
+      if (!department.isActive) {
+        throw new NotFoundException('Department not found.');
+      }
+    }
+
+    const [memberCount, membership] = await Promise.all([
+      this.prisma.churchDepartmentMember.count({
+        where: { churchDepartmentId: id },
+      }),
+      this.prisma.churchDepartmentMember.findFirst({
+        where: {
+          churchDepartmentId: id,
+          churchMember: { userId: user.id },
+        },
+        select: { role: true, joinedAt: true },
+      }),
+    ]);
+
+    return {
+      ...department,
+      memberCount,
+      joined: Boolean(membership),
+      myRole: membership?.role ?? null,
+      joinedAt: membership?.joinedAt ?? null,
+    };
+  }
+
   /** The departments I belong to. */
   async mine(user: AuthUser, organizationId: string) {
     await this.access.assertWorship(organizationId);
@@ -234,18 +276,40 @@ export class ChurchDepartmentsService {
   async members(user: AuthUser, id: string) {
     const department = await this.load(id);
 
-    const allowed =
-      (await this.permissions.can(user, department.organizationId, 'members.view')) ||
-      (await this.isDepartmentMember(user.id, id));
+    const canManage = await this.permissions.can(
+      user,
+      department.organizationId,
+      'members.view',
+    );
 
-    if (!allowed) {
+    const canManageDepartment = await this.permissions.can(
+      user,
+      department.organizationId,
+      'members.manage',
+    );
+
+    const isMember = await this.isDepartmentMember(user.id, id);
+
+    // Inactive departments are visible only to department managers.
+    if (!department.isActive && !canManageDepartment) {
+      throw new NotFoundException('Department not found.');
+    }
+
+    // Allow members.view, members.manage, or department membership.
+    if (!canManage && !canManageDepartment && !isMember) {
       throw new NotFoundException('Department not found.');
     }
 
     const links = await this.prisma.churchDepartmentMember.findMany({
       where: { churchDepartmentId: id },
       include: {
-        churchMember: { select: { user: { select: PERSON } } },
+        churchMember: {
+          select: {
+            user: {
+              select: PERSON,
+            },
+          },
+        },
       },
       orderBy: { joinedAt: 'asc' },
     });
@@ -351,6 +415,11 @@ export class ChurchDepartmentsService {
     });
 
     return { ok: true };
+  }
+
+    /** Allow the current user to leave a department. */
+  async leave(user: AuthUser, id: string) {
+    return this.removeMember(user, id, user.id);
   }
 
   // ---------- announcements ----------
