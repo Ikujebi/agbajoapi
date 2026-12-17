@@ -183,7 +183,7 @@ enum TicketCategory {
   FACILITIES
   SUGGESTION
   OTHER
-} 
+}
 
 enum SosStatus {
   OPEN
@@ -436,6 +436,8 @@ model User {
   emailCampaigns            EmailCampaign[]      @relation("CampaignSender")
   ownedUnits                EstateUnit[]         @relation("UnitOwner")
   unitOccupancies           UnitOccupancy[]
+  assignedTickets           Ticket[]             @relation("TicketAssignee")
+  ticketComments            TicketComment[]      @relation("TicketCommentAuthor")
   estateChargesCreated      EstateCharge[]       @relation("ChargeCreator")
   estateInvoicesBilled      EstateInvoice[]      @relation("InvoiceBilledTo")
   invoicePaymentsRecorded   InvoicePayment[]     @relation("InvoicePaymentRecorder")
@@ -1202,11 +1204,11 @@ model Ticket {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation("TicketCreator", fields: [userId], references: [id])
-  category   TicketCategory @default(OTHER)
-  assigneeId String?
-  closedAt   DateTime?
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User           @relation("TicketCreator", fields: [userId], references: [id])
+  category     TicketCategory @default(OTHER)
+  assigneeId   String?
+  closedAt     DateTime?
 
   assignee User?           @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   comments TicketComment[]
@@ -1680,20 +1682,20 @@ model EstateInvoice {
 }
 
 model InvoicePayment {
-  id           String        @id @default(uuid())
-  invoiceId    String
-  paymentId    String?       @unique
-  recordedById String?
-  amount       Decimal       @db.Decimal(12, 2)
-  method       PaymentMethod
-  reference    String?
-  note         String?
-  paidAt       DateTime      @default(now())
-  createdAt    DateTime      @default(now())
-  receiptNumber String? @unique
-  invoice    EstateInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  payment    Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
-  recordedBy User?         @relation("InvoicePaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  id            String        @id @default(uuid())
+  invoiceId     String
+  paymentId     String?       @unique
+  recordedById  String?
+  amount        Decimal       @db.Decimal(12, 2)
+  method        PaymentMethod
+  reference     String?
+  note          String?
+  paidAt        DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+  receiptNumber String?       @unique
+  invoice       EstateInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  payment       Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  recordedBy    User?         @relation("InvoicePaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
 
   @@unique([invoiceId, reference])
   @@index([invoiceId, paidAt])

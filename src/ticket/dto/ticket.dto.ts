@@ -33,12 +33,12 @@ export class CreateTicketDto {
   @IsString()
   @MinLength(3)
   @MaxLength(120)
-  title: string;
+  title!: string;
 
   @IsString()
   @MinLength(10)
   @MaxLength(3000)
-  description: string;
+  description!: string;
 
   @IsOptional()
   @IsEnum(TicketCategory)
@@ -114,7 +114,7 @@ export class CommentDto {
   @IsString()
   @MinLength(1)
   @MaxLength(2000)
-  body: string;
+  body!: string;
 
   /** Staff-only note that the person who raised the ticket never sees. */
   @IsOptional()
