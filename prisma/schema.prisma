@@ -174,6 +174,17 @@ enum TicketStatus {
   CLOSED
 }
 
+enum TicketCategory {
+  MAINTENANCE
+  SECURITY
+  UTILITIES
+  NOISE
+  BILLING
+  FACILITIES
+  SUGGESTION
+  OTHER
+} 
+
 enum SosStatus {
   OPEN
   ACKNOWLEDGED
@@ -1193,9 +1204,43 @@ model Ticket {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation("TicketCreator", fields: [userId], references: [id])
+  category   TicketCategory @default(OTHER)
+  assigneeId String?
+  closedAt   DateTime?
 
+  assignee User?           @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  comments TicketComment[]
+  images   TicketImage[]
+
+  @@index([assigneeId, status])
   @@index([organizationId, status, createdAt])
   @@index([userId, createdAt])
+}
+
+model TicketComment {
+  id         String   @id @default(uuid())
+  ticketId   String
+  authorId   String
+  body       String
+  isInternal Boolean  @default(false) // staff-only notes
+  createdAt  DateTime @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User   @relation("TicketCommentAuthor", fields: [authorId], references: [id])
+
+  @@index([ticketId, createdAt])
+}
+
+model TicketImage {
+  id        String   @id @default(uuid())
+  ticketId  String
+  url       String
+  publicId  String
+  createdAt DateTime @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
 }
 
 model EmailCampaign {
