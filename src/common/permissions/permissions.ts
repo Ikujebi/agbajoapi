@@ -42,6 +42,9 @@ export const PERMISSIONS = [
   'giving.manage',
   'attendance.mark',
   'event.manage',
+
+  // support tickets
+  'tickets.manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
