@@ -33,6 +33,7 @@ import {NeighborhoodsModule} from './neighborhoods/neighborhoods.module';
 import {ArtisansModule} from './artisan/artisans.module';
 import { EstateDuesModule } from './estates/estatedues.module';
 import { AdminModule } from './super-admin/admin.module';
+import { TicketsModule } from './ticket/tickets.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -77,6 +78,7 @@ import { AdminModule } from './super-admin/admin.module';
     ArtisansModule,
     EstateDuesModule,
     AdminModule,
+    TicketsModule,
   ],
   providers: [
     {
